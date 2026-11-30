@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#16141d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>The Queen's Assassin</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>The Queen's Assassin</h1>
+      <span id="turn"></span>
+      <button id="logBtn" aria-label="Log">☰</button>
+    </header>
+    <section id="opps"></section>
+    <section id="status"><div id="msg"></div><div id="ctl"></div></section>
+    <section id="me"></section>
+    <section id="hand"></section>
+  </div>
+  <div id="modal" hidden><div id="sheet"></div></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "The Queen's Assassin",
+  "short_name": "Queen's Assassin",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#16141d",
+  "theme_color": "#16141d",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

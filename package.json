@@ -1,0 +1,10 @@
+{
+  "name": "queens-assassin-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/sim.test.js",
+    "start": "python3 -m http.server 8080"
+  }
+}
