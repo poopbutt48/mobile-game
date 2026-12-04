@@ -80,43 +80,39 @@ function render() {
   renderHand();
 }
 
+// Message + buttons sit in the middle of the table (King's Reach).
 function renderStatus() {
-  const ctl = $('#ctl'); ctl.innerHTML = '';
-  let msg;
+  const say = document.createElement('div'); say.className = 'say';
+  const msg = document.createElement('div'), ctl = document.createElement('div');
+  ctl.className = 'ctl';
   if (ui.mode === 'target') {
-    const card = S.cards[ui.card], a = ACTIONS[ui.action];
-    const av = a.kind === 'attack' ? ` Attack ${attackValue(S, ME, card, ui.action) === 99 ? 'Ace' : attackValue(S, ME, card, ui.action)}.` : '';
-    msg = `<b>${a.name}</b>: tap a glowing character.${av}`;
+    const card = S.cards[ui.card], a = ACTIONS[ui.action], v = attackValue(S, ME, card, ui.action);
+    msg.innerHTML = `<b>${a.name}</b> — tap a glowing character${a.kind === 'attack' ? ` (attack ${v === 99 ? 'Ace' : v})` : ''}`;
     ctl.append(btn('Cancel', () => setMode({ mode: 'idle' })));
   } else if (ui.mode === 'discard') {
-    msg = 'Tap cards to discard, then confirm. You draw the same number.';
+    msg.textContent = 'Pick cards to discard';
     ctl.append(btn(`Discard ${ui.sel.size}`, () => { discard(S, [...ui.sel]); setMode({ mode: 'idle' }); step(); }, 'primary', !ui.sel.size));
     ctl.append(btn('Cancel', () => setMode({ mode: 'idle' })));
   } else {
-    const last = S.log.slice(-2);
-    msg = last.map((l, i) => `<div class="${i < last.length - 1 ? 'old' : ''}">${l}</div>`).join('');
-    if (myTurn()) {
-      msg += '<div class="old">Your turn — tap a card.</div>';
-      ctl.append(btn('Discard', () => setMode({ mode: 'discard', sel: new Set() })));
-    }
+    msg.innerHTML = S.log[S.log.length - 1] || '';
+    if (myTurn()) ctl.append(btn('Discard', () => setMode({ mode: 'discard', sel: new Set() })));
   }
-  $('#msg').innerHTML = msg;
+  say.append(msg);
+  if (ctl.children.length) say.append(ctl);
+  $('#board .mid').append(say);
 }
 
+// One compact row; cards overlap when they don't fit side by side.
 function renderHand() {
   const el = $('#hand'), ids = S.players[ME].hand, n = ids.length || 1;
-  const W = el.clientWidth, H = el.clientHeight, gap = 5;
-  let best = { w: 0, cols: n };
-  for (const rows of [1, 2]) {
-    const cols = Math.ceil(n / rows);
-    const w = Math.floor(Math.min((W - (cols - 1) * gap) / cols, ((H - (rows - 1) * gap) / rows) * 5 / 7));
-    if (w > best.w) best = { w, cols };
-  }
-  el.style.gridTemplateColumns = `repeat(${best.cols}, ${best.w}px)`;
+  const W = el.clientWidth, H = el.clientHeight - 6, gap = 4;
+  const w = Math.floor(Math.min(H * 5 / 7, 110));
+  const step = n > 1 && n * w + (n - 1) * gap > W ? (W - w) / (n - 1) : w + gap;
   el.classList.toggle('waiting', !myTurn());
   const can = new Set(S.pending?.defender === ME ? reactOptions(S).filter(o => o.enough).map(o => o.id) : []);
-  el.innerHTML = ids.map(id => cardHTML(S.cards[id], { w: best.w })).join('');
-  el.querySelectorAll('.card').forEach(c => {
+  el.innerHTML = ids.map(id => cardHTML(S.cards[id], { w })).join('');
+  el.querySelectorAll('.card').forEach((c, i) => {
+    if (i) c.style.marginLeft = `${Math.floor(step - w)}px`;
     if (ui.sel?.has(c.dataset.card) && ui.mode === 'discard') c.classList.add('sel');
     if (can.has(c.dataset.card)) c.classList.add('can');
   });

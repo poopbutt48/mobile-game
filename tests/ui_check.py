@@ -49,7 +49,7 @@ with sync_playwright() as p:
                         enabled.first.click()
                         pg.locator('.tok.target').first.click()
                     else:
-                        pg.click('text=Discard…'); pg.locator('#ctl button').first.click()
+                        pg.click('text=Discard…'); pg.locator('.ctl button').first.click()
                     turns += 1
                     if turns >= 12: break
             if name == 's26ultra': pg.screenshot(path=f'{OUT}/4-later-{opps}.png')
