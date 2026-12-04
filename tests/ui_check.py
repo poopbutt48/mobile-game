@@ -11,7 +11,7 @@ VIEWS = {'s26ultra': (384, 832), 'small': (360, 740), 'tall': (412, 915)}
 def no_scroll(pg):
     return pg.evaluate('''() => {
       const d = document.documentElement, app = document.getElementById('app');
-      const bad = [...app.querySelectorAll('header, section, .kingdom, .zone, .tok, #hand .card')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 6; })
+      const bad = [...app.querySelectorAll('header, section, .zone, .corner, .mid, .tok, #hand .card')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 6; })
         .map(e => e.className + ' ' + (e.dataset.char || e.dataset.card || '')).slice(0, 5);
       return { scroll: d.scrollHeight > innerHeight || d.scrollWidth > innerWidth, bad };
     }''')
@@ -20,7 +20,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     fails = []
     for name, (w, h) in VIEWS.items():
-        for opps in (1, 3):
+        for opps in (1, 2, 3):
             pg = b.new_page(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True)
             errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))

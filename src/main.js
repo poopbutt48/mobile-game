@@ -31,21 +31,41 @@ function charCardHTML(type, color, w) {
 function tok(c, tgt) {
   const col = S.players[c.owner].color;
   return `<div class="tok ${tgt.has(c.id) ? 'target' : ''}" data-char="${c.id}" style="--k:${col}" title="${charName(S, c)}">
-    ${face(c.type, col)}${c.shield ? '<span class="sh">🛡</span>' : ''}<span class="nm">${c.type}</span></div>`;
+    ${face(c.type, col)}${c.shield ? '<span class="sh">🛡</span>' : ''}</div>`;
 }
 
-function kingdomHTML(p, tgt) {
-  const pl = S.players[p];
-  const of = f => S.chars.filter(f).map(c => tok(c, tgt)).join('');
-  const dead = S.chars.filter(c => c.owner === p && c.loc === 'grave').length;
-  return `<div class="kingdom ${S.turn === p && S.winner === null ? 'active' : ''} ${pl.out ? 'out' : ''}" style="--k:${pl.color}">
-    <div class="khead"><b>${p === ME ? 'Your kingdom' : pl.kingdom}</b><span>✋${pl.hand.length}/${pl.maxHand}</span>
-      ${dead ? `<span>☠${dead}</span>` : ''}${pl.out ? '<span>fallen</span>' : ''}</div>
-    <div class="zones">
-      <div class="zone castle"><label>Castle</label><div class="tokens">${of(c => c.owner === p && c.loc === 'castle')}</div></div>
-      <div class="zone reach"><label>King's Reach</label><div class="tokens">${of(c => c.owner === p && c.loc === 'reach')}</div></div>
-      <div class="zone dungeon"><label>Dungeon</label><div class="tokens">${of(c => c.loc === 'dungeon' && c.holder === p)}</div></div>
-    </div></div>`;
+// Seats clockwise from you (turn order): bottom, left, top, right.
+const SEATS = { 2: ['b', 't'], 3: ['b', 'l', 't'], 4: ['b', 'l', 't', 'r'] };
+const seatOf = p => SEATS[S.players.length][(p - ME + S.players.length) % S.players.length];
+
+function boardHTML(tgt) {
+  const toks = f => `<div class="tokens">${S.chars.filter(f).map(c => tok(c, tgt)).join('')}</div>`;
+  let reach = '';
+  const seats = S.players.map((pl, p) => {
+    const s = seatOf(p), st = `--k:${pl.color}`, out = pl.out ? 'out' : '';
+    reach += `<div class="rz ${s}" style="${st}">${toks(c => c.owner === p && c.loc === 'reach')}</div>`;
+    return `<div class="zone dun ${out}" data-label="Dungeon" style="grid-area:${s}d;${st}">${toks(c => c.loc === 'dungeon' && c.holder === p)}</div>
+      <div class="zone cas ${out}" data-label="Castle" style="grid-area:${s}c;${st}">${toks(c => c.owner === p && c.loc === 'castle')}</div>
+      <div class="corner ${S.turn === p && S.winner === null ? 'active' : ''} ${out}" style="grid-area:${s}g;${st}">
+        <b>${p === ME ? 'You' : pl.kingdom}</b><span>✋${pl.hand.length}/${pl.maxHand}${pl.out ? ' · fallen' : ''}</span>
+        ${toks(c => c.owner === p && c.loc === 'grave')}</div>`;
+  }).join('');
+  return seats + `<div class="mid"><span class="wm">King's Reach</span>${reach}</div>`;
+}
+
+// Size tokens so each group fills its area without overflowing.
+function fitTokens() {
+  document.querySelectorAll('#board .tokens').forEach(el => {
+    const n = el.children.length;
+    if (!n) return;
+    const W = el.clientWidth, H = el.clientHeight, g = 3;
+    let best = 0;
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      best = Math.max(best, Math.min((W - (cols - 1) * g) / cols, (H - (rows - 1) * g) / rows));
+    }
+    el.style.setProperty('--s', Math.floor(Math.min(best, el.closest('.corner') ? 26 : 50)) + 'px');
+  });
 }
 
 // ---------- render ----------
@@ -54,8 +74,8 @@ const myTurn = () => S && S.winner === null && !S.pending && S.turn === ME && !S
 function render() {
   const tgt = new Set(ui.mode === 'target' ? targets(S, ME, ui.action).map(c => c.id) : []);
   $('#turn').textContent = S.winner !== null ? 'Game over' : myTurn() ? 'Your turn' : `${who(S, S.turn)}'s turn`;
-  $('#opps').innerHTML = S.players.map((_, p) => p).filter(p => p !== ME).map(p => kingdomHTML(p, tgt)).join('');
-  $('#me').innerHTML = kingdomHTML(ME, tgt);
+  $('#board').innerHTML = boardHTML(tgt);
+  fitTokens();
   renderStatus();
   renderHand();
 }

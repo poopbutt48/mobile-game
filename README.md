@@ -32,7 +32,7 @@ python3 tests/ui_check.py         # needs the server running + Playwright; phone
 ## Layout
 
 ```
-index.html            app shell (header, opponents, status bar, your kingdom, hand)
+index.html            app shell (header, tabletop board, status bar, hand)
 css/style.css         mobile layout + card layout (value chips, title, art window, rules text)
 src/data.js           kingdoms, 5 characters, 10 actions, 8 action-card scenes, 52-card deck
 src/engine.js         pure rules engine (no DOM) — testable in Node
