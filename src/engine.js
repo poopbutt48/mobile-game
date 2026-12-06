@@ -1,8 +1,8 @@
-// Pure rules engine — no DOM. State is a plain object; functions mutate it.
-import { KINGDOMS, CHAR_ORDER, ACTIONS, SCENES, ACE, buildDeck, label } from './data.js';
+// Pure rules engine (no DOM). Real rules from the official Instructions; [P] = interpretation, see RULES.md.
+import { KINGDOMS, CHAR_ORDER, ACTIONS, REACH_ACTIONS, ACE, buildDeck, usesOf, cardInfo, label } from './data.js';
 
-const PICK = ['King', 'Queen', 'General', 'Knight', 'Priest']; // who sits out first when <5 chars
-const MAX_TURNS = 600;
+const PICK = ['King', 'Queen', 'General', 'Knight', 'Priest']; // who sits out first with <5 characters [P]
+const MAX_TURNS = 800, MIN_HAND = 3, MAX_HAND = 7, ARMOUR_ARROW = 8, HORSE_LEVEL = 10;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -15,257 +15,296 @@ function rng(seed) {
   };
 }
 function shuffle(arr, r) {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
   return arr;
 }
 
-export function createGame({ players = 2, humans = [0], charsPerPlayer = 5, seed = Date.now() } = {}) {
+export function createGame({ players = 2, humans = [0], charsPerPlayer = 5, specials = true, seed = Date.now() } = {}) {
   const r = rng(seed);
   const cards = {};
-  buildDeck().forEach(c => (cards[c.id] = c));
+  buildDeck(specials).forEach(c => (cards[c.id] = c));
   const use = PICK.slice(0, charsPerPlayer);
   const s = {
-    seed, r, cards,
-    deck: shuffle(Object.keys(cards), r),
-    discard: [],
+    seed, r, cards, total: Object.keys(cards).length,
+    deck: shuffle(Object.keys(cards), r), discard: [],
     players: [], chars: [],
-    turn: 0, turnCount: 0, pending: null, winner: null, log: [],
+    turn: 0, dir: 1, needDir: false, turnCount: 0,
+    pending: null, reachRound: null, winner: null, log: [],
   };
   for (let p = 0; p < players; p++) {
     const k = KINGDOMS[p];
-    s.players.push({ name: humans.includes(p) ? 'You' : k.name, kingdom: k.name, color: k.color, human: humans.includes(p), hand: [], maxHand: 5, out: false });
+    s.players.push({ name: humans.includes(p) ? 'You' : k.name, kingdom: k.name, color: k.color, human: humans.includes(p), hand: [], out: false });
     CHAR_ORDER.filter(t => use.includes(t)).forEach(type =>
-      s.chars.push({ id: `p${p}-${type}`, owner: p, type, loc: 'castle', holder: null, shield: 0, spared: false }));
+      s.chars.push({ id: `p${p}-${type}`, owner: p, type, loc: 'castle', holder: null, guard: null, armour: null, horse: null }));
   }
-  s.players.forEach((_, p) => drawTo(s, p));
-  s.turn = Math.floor(r() * players);
-  log(s, `${who(s, s.turn)} ${s.players[s.turn].human ? 'go' : 'goes'} first.`);
+  s.players.forEach((_, p) => { for (let i = 0; i < 5; i++) draw(s, p); });
+  // Each player draws a card; highest (Aces high) goes first. Ties draw again. Those cards are discarded.
+  let tied = s.players.map((_, p) => p);
+  while (tied.length > 1) {
+    const flips = tied.map(p => { const id = s.deck.pop(); s.discard.push(id); return { p, v: s.cards[id].value, id }; });
+    log(s, 'Draw for first: ' + flips.map(f => `${s.players[f.p].kingdom} ${label(s.cards[f.id].value)}`).join(', '));
+    const top = Math.max(...flips.map(f => f.v));
+    tied = flips.filter(f => f.v === top).map(f => f.p);
+  }
+  s.turn = tied[0];
+  if (s.players[s.turn].human) s.needDir = true;
+  else setDirection(s, r() < 0.5 ? 1 : -1);
   return s;
+}
+
+// The first player chooses clockwise (+1) or counter-clockwise (-1).
+export function setDirection(s, dir) {
+  s.dir = dir; s.needDir = false;
+  log(s, `${who(s, s.turn)} ${s.players[s.turn].human ? 'go' : 'goes'} first, ${dir > 0 ? 'clockwise' : 'counter-clockwise'}.`);
 }
 
 // ---------- helpers ----------
 export const who = (s, p) => s.players[p].name;
-export const charName = (s, c) => `${c.owner === humanSeat(s) ? 'your' : s.players[c.owner].kingdom} ${c.type}`;
 const humanSeat = s => s.players.findIndex(p => p.human);
+export const charName = (s, c) => `${c.owner === humanSeat(s) ? 'your' : s.players[c.owner].kingdom} ${c.type}`;
 const getChar = (s, id) => s.chars.find(c => c.id === id);
 const home = (s, p, type) => s.chars.some(c => c.owner === p && c.type === type && c.loc === 'castle');
-export const cardVal = c => (c.value === ACE ? 99 : c.value);
-export function log(s, msg) { s.log.push(msg); if (s.log.length > 60) s.log.shift(); }
+export const alive = (s, p) => s.chars.some(c => c.owner === p && c.loc !== 'grave');
+export const actor = s => (s.reachRound ? s.reachRound[0] : s.turn);
+export function log(s, msg) { s.log.push(msg); if (s.log.length > 80) s.log.shift(); }
+const verb = (s, p, v) => (s.players[p].human ? v : v + 's');
 
 function draw(s, p) {
   if (!s.deck.length) { s.deck = shuffle(s.discard, s.r); s.discard = []; }
   if (s.deck.length) s.players[p].hand.push(s.deck.pop());
 }
-function drawTo(s, p) {
-  const pl = s.players[p];
-  let guard = 20;
-  while (pl.hand.length < pl.maxHand && guard--) { const n = pl.hand.length; draw(s, p); if (pl.hand.length === n) break; }
-}
-function spend(s, p, cardId) {
-  const h = s.players[p].hand;
-  h.splice(h.indexOf(cardId), 1);
-  s.discard.push(cardId);
-}
+function take(s, p, id) { const h = s.players[p].hand; h.splice(h.indexOf(id), 1); }
+function drop(s, c, key) { if (c[key]) { s.discard.push(c[key]); c[key] = null; } }
+function detach(s, c) { drop(s, c, 'guard'); drop(s, c, 'armour'); drop(s, c, 'horse'); }
 
-// ---------- targeting & values ----------
-export function targets(s, p, action) {
-  const live = c => !s.players[c.owner].out;
+// Defence: equal or higher blocks. An Ace beats any number; Ace vs Ace -> defender (equal).
+const blocks = (defCard, pd) => defCard.value === ACE || (!pd.ace && defCard.value >= pd.av);
+// Mercenary must be equal or higher than the Bodyguard.
+const beatsGuard = (s, card, c) => card.value === ACE || (s.cards[c.guard].value !== ACE && card.value >= s.cards[c.guard].value);
+
+// ---------- targeting ----------
+export function targets(s, p, action, card) {
+  const rival = c => c.owner !== p && !s.players[c.owner].out;
   switch (action) {
-    case 'capture': case 'exile': case 'assassinate':
-      return s.chars.filter(c => c.owner !== p && live(c) && c.loc === 'castle');
+    case 'capture': return s.chars.filter(c => rival(c) && c.loc === 'castle' && !c.guard);
+    case 'kill': return s.chars.filter(c => rival(c) && c.loc === 'reach' && (!c.armour || card.value >= ARMOUR_ARROW));
+    case 'decree': return s.chars.filter(c => c.loc === 'dungeon' && c.holder !== p);
+    case 'decreeTake': return s.chars.filter(c => c.loc === 'dungeon' && c.holder !== p && c.owner !== p);
+    case 'merc': return s.chars.filter(c => rival(c) && c.loc === 'castle' && c.guard && beatsGuard(s, card, c));
     case 'torture': return s.chars.filter(c => c.loc === 'dungeon' && c.holder === p);
-    case 'ambush': return s.chars.filter(c => c.owner !== p && c.loc === 'reach');
-    case 'release': case 'bribe': return s.chars.filter(c => c.owner === p && c.loc === 'dungeon');
+    case 'bodyguard': return s.chars.filter(c => c.owner === p && c.loc === 'castle' && !c.guard);
     case 'rescue': return s.chars.filter(c => c.owner === p && c.loc === 'reach');
-    case 'shield': return s.chars.filter(c => c.owner === p && c.loc === 'castle' && !c.shield);
+    case 'escape': return s.chars.filter(c => c.owner === p && c.loc === 'reach' && !c.horse);
+    case 'armour': return s.chars.filter(c => c.owner === p && c.loc === 'reach' && !c.armour);
     default: return [];
   }
 }
+const prisoners = s => s.chars.filter(c => c.loc === 'dungeon');
 
 export function attackValue(s, p, card, action) {
-  if (card.value === ACE) return 99;
-  let v = card.value;
-  if (['capture', 'exile', 'assassinate', 'ambush'].includes(action) && home(s, p, 'General')) v += 2;
-  if (action === 'bribe' && home(s, p, 'King')) v += 3;
-  if (action === 'assassinate') v -= 3;
-  return v;
-}
-
-// Who answers an attack: the jailer for release/bribe, otherwise the target's owner.
-export const defenderOf = (s, action, c) => (action === 'release' || action === 'bribe' ? c.holder : c.owner);
-
-export function defenseBonus(s, action, c) {
-  if (action === 'release' || action === 'bribe') return 0;
-  let b = 0;
-  if (c.loc === 'castle' && home(s, c.owner, 'Queen')) b += 1;
-  if (c.loc === 'castle' && action === 'assassinate' && c.type !== 'Knight' && home(s, c.owner, 'Knight')) b += 2;
-  if (c.type === 'General' && action === 'torture') b += 3;
-  if (c.type === 'Priest' && c.loc === 'reach') b += 3;
-  return b;
-}
-
-// Cards the defender may answer with, each with its total defense.
-export function reactOptions(s) {
-  const pd = s.pending;
-  if (!pd) return [];
-  const c = getChar(s, pd.target);
-  const base = defenseBonus(s, pd.action, c);
-  const out = [];
-  for (const id of s.players[pd.defender].hand) {
-    const card = s.cards[id];
-    const acts = SCENES[card.scene].actions;
-    let via = null, bonus = base;
-    if (acts.includes('defend')) via = 'defend';
-    else if (acts.includes('rescue') && (pd.action === 'capture' || pd.action === 'exile')) {
-      via = 'rescue';
-      if (home(s, pd.defender, 'Priest')) bonus += 2;
-    }
-    if (!via) continue;
-    const total = card.value === ACE ? 99 : card.value + bonus;
-    out.push({ id, via, total, enough: total >= pd.av });
-  }
-  return out;
+  return card.value + (action === 'capture' && home(s, p, 'Queen') ? 2 : 0);
 }
 
 export function legalMoves(s, p) {
   const moves = [];
   for (const id of s.players[p].hand) {
     const card = s.cards[id];
-    for (const action of SCENES[card.scene].actions) {
+    for (const action of usesOf(card)) {
       if (ACTIONS[action].kind === 'react') continue;
-      for (const t of targets(s, p, action)) moves.push({ card: id, action, target: t.id });
+      if (s.reachRound && !REACH_ACTIONS.includes(action)) continue;
+      if (action === 'prisonbreak') { if (prisoners(s).length) moves.push({ card: id, action, target: null }); continue; }
+      for (const t of targets(s, p, action, card)) moves.push({ card: id, action, target: t.id });
     }
   }
   return moves;
 }
 
-// ---------- turn actions ----------
+// Cards player q could answer the pending attack with.
+export function reactOptions(s, q) {
+  const pd = s.pending;
+  if (!pd || q === pd.attacker || s.players[q].out) return [];
+  const counter = ACTIONS[pd.action].counter;
+  return s.players[q].hand.map(id => s.cards[id])
+    .filter(card => usesOf(card).includes(counter))
+    .map(card => ({ id: card.id, value: card.value, enough: blocks(card, pd) }));
+}
+
+// ---------- actions ----------
 export function play(s, move) {
-  const p = s.turn;
-  if (s.pending || s.winner !== null) throw new Error('not now');
+  const p = actor(s);
+  if (s.pending || s.winner !== null || s.needDir) throw new Error('not now');
   const card = s.cards[move.card];
   if (!s.players[p].hand.includes(move.card)) throw new Error('card not in hand');
-  if (!SCENES[card.scene].actions.includes(move.action) || ACTIONS[move.action].kind === 'react') throw new Error('bad action');
-  const c = getChar(s, move.target);
-  if (!targets(s, p, move.action).includes(c)) throw new Error('bad target');
-  spend(s, p, move.card);
-  const A = ACTIONS[move.action].name;
-  const tag = `${SCENES[card.scene].title} (${label(card.value)})`;
+  if (!legalMoves(s, p).some(m => m.card === move.card && m.action === move.action && m.target === move.target)) throw new Error('illegal move');
+  const wasRound = !!s.reachRound;
+  const c = move.target ? getChar(s, move.target) : null;
+  const A = ACTIONS[move.action];
+  take(s, p, move.card);
+  const attached = ['bodyguard', 'escape', 'armour'].includes(move.action);
+  if (!attached) s.discard.push(move.card);
+  draw(s, p); // always draw as soon as a card is played
+  const tag = card.special ? cardInfo(card).title : `${A.name} ${label(card.value)}`;
+  log(s, `${who(s, p)}: ${tag}${c ? ' → ' + charName(s, c) : ''}.`);
 
-  if (ACTIONS[move.action].kind === 'self') {
-    log(s, `${who(s, p)}: ${tag} — ${A} ${charName(s, c)}.`);
-    succeed(s, p, move.action, c);
-    return endTurn(s);
+  if (move.action === 'kill' && c.armour) { // armour must be destroyed first; that arrow cannot be blocked
+    drop(s, c, 'armour'); log(s, `The armour on ${charName(s, c)} is destroyed.`);
+    return finish(s, wasRound);
   }
-  const av = attackValue(s, p, card, move.action);
-  const d = defenderOf(s, move.action, c);
-  log(s, `${who(s, p)}: ${tag} — ${A} ${charName(s, c)} (attack ${av === 99 ? 'Ace' : av}).`);
-  if (c.shield && d === c.owner) {
-    c.shield = 0;
-    log(s, `The shield on ${charName(s, c)} breaks. Attack stopped.`);
-    return endTurn(s);
+  if (move.action === 'kill' && c.horse && card.value < HORSE_LEVEL) { // [P] reading of Daring Daylight Escape
+    drop(s, c, 'horse'); c.loc = 'castle'; log(s, `🐎 ${charName(s, c)} gallops home to the Castle!`);
+    return finish(s, wasRound);
   }
-  if (s.players[d].out) { succeed(s, p, move.action, c); return endTurn(s); }
-  s.pending = { attacker: p, defender: d, action: move.action, target: c.id, av, card: move.card };
-  return s;
+  if (A.kind === 'self') {
+    succeed(s, p, move.action, c, move.card);
+    return finish(s, wasRound);
+  }
+  const primary = move.action === 'decree' || move.action === 'decreeTake' ? c.holder : c.owner;
+  const order = [];
+  for (let i = 1, q = p; i < s.players.length; i++) { q = (q + s.dir + s.players.length) % s.players.length; order.push(q); }
+  s.pending = {
+    attacker: p, action: move.action, target: c.id, card: move.card, wasRound,
+    av: attackValue(s, p, card, move.action), ace: card.value === ACE, primary,
+    queue: [primary, ...order.filter(q => q !== primary)], responder: null,
+  };
+  return nextResponder(s);
 }
 
-// Defender answers. cardId null = take it.
-export function react(s, cardId) {
+// Ask the defender first, then every other player in turn order. Players with no card that is enough are skipped.
+function nextResponder(s) {
   const pd = s.pending;
-  if (!pd) throw new Error('nothing pending');
-  const c = getChar(s, pd.target);
-  if (cardId) {
-    const opt = reactOptions(s).find(o => o.id === cardId);
-    if (!opt) throw new Error('cannot react with that');
-    spend(s, pd.defender, cardId);
-    draw(s, pd.defender);
-    const card = s.cards[cardId];
-    if (opt.enough) {
-      log(s, `${who(s, pd.defender)} ${opt.via === 'defend' ? 'defend' : 'rescue'}${s.players[pd.defender].human ? '' : 's'} with ${SCENES[card.scene].title} (${opt.total === 99 ? 'Ace' : opt.total}). Stopped!`);
-      s.pending = null;
-      return endTurn(s);
-    }
-    log(s, `${who(s, pd.defender)} tried ${opt.total} — not enough.`);
+  while (pd.queue.length) {
+    const q = pd.queue.shift();
+    if (reactOptions(s, q).some(o => o.enough)) { pd.responder = q; return s; }
   }
   s.pending = null;
-  succeed(s, pd.attacker, pd.action, c);
-  return endTurn(s);
+  succeed(s, pd.attacker, pd.action, getChar(s, pd.target));
+  return finish(s, pd.wasRound);
 }
 
+// Current responder blocks with cardId, or passes (null).
+export function respond(s, cardId) {
+  const pd = s.pending;
+  if (!pd || pd.responder === null) throw new Error('nothing to answer');
+  const q = pd.responder;
+  if (!cardId) return nextResponder(s);
+  const opt = reactOptions(s, q).find(o => o.id === cardId && o.enough);
+  if (!opt) throw new Error('cannot block with that');
+  take(s, q, cardId); s.discard.push(cardId); draw(s, q); // defender draws a replacement
+  const c = getChar(s, pd.target);
+  log(s, `${who(s, q)} ${verb(s, q, 'block')} with ${ACTIONS[ACTIONS[pd.action].counter].name} ${label(s.cards[cardId].value)}${q !== pd.primary ? ` to protect ${charName(s, c)}` : ''}!`);
+  s.pending = null;
+  return finish(s, pd.wasRound);
+}
+
+// Only during the Reach round after a Prison Break.
+export function pass(s) {
+  if (!s.reachRound || s.pending) throw new Error('cannot pass');
+  log(s, `${who(s, actor(s))} ${verb(s, actor(s), 'pass')}.`);
+  return finish(s, true);
+}
+
+// Discard up to all cards and draw the same number (a whole turn).
 export function discard(s, ids) {
   const p = s.turn;
-  if (s.pending || !ids.length) throw new Error('bad discard');
+  if (s.pending || s.reachRound || s.needDir || !ids.length) throw new Error('bad discard');
   ids.forEach(id => { if (!s.players[p].hand.includes(id)) throw new Error('not in hand'); });
-  ids.forEach(id => spend(s, p, id));
+  ids.forEach(id => { take(s, p, id); s.discard.push(id); });
   ids.forEach(() => draw(s, p));
-  log(s, `${who(s, p)} discard${s.players[p].human ? '' : 's'} ${ids.length} card${ids.length > 1 ? 's' : ''}.`);
-  return endTurn(s);
+  log(s, `${who(s, p)} ${verb(s, p, 'discard')} ${ids.length} and ${verb(s, p, 'draw')} ${ids.length}.`);
+  return finish(s, false);
 }
 
 // ---------- outcomes ----------
-function knightSwap(s, c) {
-  if (c.type !== 'King' || c.loc !== 'castle') return c;
-  const k = s.chars.find(x => x.owner === c.owner && x.type === 'Knight' && x.loc === 'castle');
-  if (k) log(s, `${charName(s, k)} throws himself in front of the King!`);
-  return k || c;
-}
-function kill(s, by, c) {
-  c.loc = 'grave'; c.holder = null; c.shield = 0;
-  log(s, `☠ ${charName(s, c)} goes to the Graveyard.`);
-  const a = s.players[by], v = s.players[c.owner];
-  if (by !== c.owner) { a.maxHand = Math.min(7, a.maxHand + 1); v.maxHand = Math.max(3, v.maxHand - 1); }
-}
-function succeed(s, p, action, c) {
+function succeed(s, p, action, c, cardId) {
   switch (action) {
-    case 'capture': c = knightSwap(s, c); c.loc = 'dungeon'; c.holder = p; c.shield = 0; log(s, `⛓ ${charName(s, c)} is thrown in ${p === humanSeat(s) ? 'your' : s.players[p].kingdom + '\'s'} Dungeon.`); break;
-    case 'exile': c.loc = 'reach'; c.shield = 0; log(s, `${charName(s, c)} flees into the King's Reach.`); break;
-    case 'torture':
-      if (c.type === 'King' && !c.spared) { c.spared = true; log(s, `The ${c.type} is spared — this time.`); break; }
-      kill(s, p, c); break;
-    case 'assassinate': kill(s, p, knightSwap(s, c)); break;
-    case 'ambush': kill(s, p, c); break;
-    case 'release': case 'bribe': case 'rescue': c.loc = 'castle'; c.holder = null; log(s, `${charName(s, c)} returns home.`); break;
-    case 'shield': c.shield = 1; break;
+    case 'capture': c.loc = 'dungeon'; c.holder = p; log(s, `⛓ ${charName(s, c)} is captured.`); break;
+    case 'kill': case 'torture': killChar(s, p, c); break;
+    case 'decree': c.loc = 'reach'; c.holder = null; log(s, `📜 ${charName(s, c)} is released into the Reach.`); break;
+    case 'decreeTake': c.holder = p; log(s, `📜 ${charName(s, c)} is transferred to ${s.players[p].human ? 'your' : s.players[p].kingdom + '\'s'} Dungeon.`); break;
+    case 'merc': drop(s, c, 'guard'); log(s, `The bodyguard of ${charName(s, c)} is removed.`); break;
+    case 'bodyguard': c.guard = cardId; break;
+    case 'rescue': detach(s, c); c.loc = 'castle'; log(s, `${charName(s, c)} is rescued home.`); break;
+    case 'escape': c.horse = cardId; break;
+    case 'armour': c.armour = cardId; break;
+    case 'prisonbreak': {
+      prisoners(s).forEach(x => { x.loc = 'reach'; x.holder = null; });
+      log(s, '🔓 Prison Break! Every prisoner flees into the Reach.');
+      const order = [];
+      for (let i = 1, q = p; i <= s.players.length; i++) { q = (q + s.dir + s.players.length) % s.players.length; if (!s.players[q].out) order.push(q); }
+      s.reachRound = order; // [P] starts with the next player and ends with whoever played it
+      break;
+    }
   }
 }
 
-export const alive = (s, p) => s.chars.some(c => c.owner === p && c.loc !== 'grave');
-
-function endTurn(s) {
-  drawTo(s, s.turn);
-  s.players.forEach((pl, p) => {
-    if (!pl.out && !alive(s, p)) {
-      pl.out = true;
-      s.discard.push(...pl.hand); pl.hand = [];
-      log(s, `✖ ${pl.kingdom} has fallen.`);
-    }
-  });
-  const left = s.players.map((_, p) => p).filter(p => !s.players[p].out);
-  s.turnCount++;
-  if (left.length <= 1) { s.winner = left[0] ?? s.turn; log(s, `♛ ${who(s, s.winner)} ${s.players[s.winner].human ? 'win' : 'wins'}!`); return s; }
-  if (s.turnCount >= MAX_TURNS) {
-    const score = p => s.chars.filter(c => c.owner === p && c.loc !== 'grave').length;
-    s.winner = left.sort((a, b) => score(b) - score(a))[0];
-    log(s, `Stalemate — ${who(s, s.winner)} hold${s.players[s.winner].human ? '' : 's'} the most.`); return s;
+function killChar(s, killer, c) {
+  detach(s, c);
+  c.loc = 'grave'; c.holder = killer;
+  log(s, `☠ ${charName(s, c)} dies — to ${s.players[killer].human ? 'your' : s.players[killer].kingdom + '\'s'} Graveyard.`);
+  if (s.players[killer].hand.length < MAX_HAND) draw(s, killer); // killer draws +1 (max 7)
+  const v = c.owner, vh = s.players[v].hand;
+  if (vh.length > MIN_HAND) { // victim discards 1 (min 3); [P] lowest card is discarded automatically
+    const low = vh.reduce((a, b) => (s.cards[b].value < s.cards[a].value ? b : a));
+    take(s, v, low); s.discard.push(low);
   }
-  let n = s.turn;
-  do n = (n + 1) % s.players.length; while (s.players[n].out);
-  s.turn = n;
+  if (!alive(s, v)) knockOut(s, v, killer);
+}
+
+function knockOut(s, v, killer) {
+  const pl = s.players[v];
+  pl.out = true;
+  log(s, `✖ The ${pl.kingdom} kingdom has fallen.`);
+  // Judge and Jury: living prisoners in the fallen player's own Dungeon go to the killer — [P] rivals into the killer's Dungeon, the killer's own characters into the Reach.
+  s.chars.filter(c => c.loc === 'dungeon' && c.holder === v).forEach(c => {
+    if (c.owner === killer) { c.loc = 'reach'; c.holder = null; } else c.holder = killer;
+    log(s, `⚖ ${charName(s, c)} is handed to ${who(s, killer)}.`);
+  });
+  // Pillage: the fallen hand goes to the killer, who keeps the same hand size ([P] keeps the best cards).
+  const kh = s.players[killer].hand, n = kh.length;
+  kh.push(...pl.hand); pl.hand = [];
+  kh.sort((a, b) => score(s.cards[b]) - score(s.cards[a]));
+  s.discard.push(...kh.splice(n));
+  log(s, `${who(s, killer)} ${verb(s, killer, 'pillage')} the fallen hand.`);
+}
+const score = c => (c.special ? 20 : c.value);
+
+function finish(s, wasRound) {
+  // You must have at least 3 cards before play resumes.
+  s.players.forEach((pl, p) => { if (!pl.out) while (pl.hand.length < MIN_HAND && (s.deck.length || s.discard.length)) draw(s, p); });
+  const left = s.players.map((_, p) => p).filter(p => !s.players[p].out);
+  if (left.length <= 1) {
+    s.winner = left[0] ?? s.turn; s.reachRound = null;
+    log(s, `♛ ${who(s, s.winner)} ${verb(s, s.winner, 'win')}!`); return s;
+  }
+  if (wasRound && s.reachRound) s.reachRound.shift();
+  if (s.reachRound) {
+    s.reachRound = s.reachRound.filter(q => !s.players[q].out);
+    if (s.reachRound.length) return s;
+    s.reachRound = null;
+  }
+  s.turnCount++;
+  if (s.turnCount >= MAX_TURNS) {
+    const n = p => s.chars.filter(c => c.owner === p && c.loc !== 'grave').length;
+    s.winner = left.sort((a, b) => n(b) - n(a))[0];
+    log(s, `Stalemate — ${who(s, s.winner)} ${verb(s, s.winner, 'hold')} the most.`); return s;
+  }
+  let q = s.turn;
+  do q = (q + s.dir + s.players.length) % s.players.length; while (s.players[q].out);
+  s.turn = q;
   return s;
 }
 
-// Every character is in exactly one valid place; all 52 cards accounted for.
+// Every card is in exactly one place; characters are consistent.
 export function checkInvariants(s) {
-  const ids = [...s.deck, ...s.discard, ...s.players.flatMap(p => p.hand)];
-  if (ids.length !== 52 || new Set(ids).size !== 52) throw new Error('card leak ' + ids.length);
+  const attached = s.chars.flatMap(c => [c.guard, c.armour, c.horse].filter(Boolean));
+  const ids = [...s.deck, ...s.discard, ...s.players.flatMap(p => p.hand), ...attached];
+  if (ids.length !== s.total || new Set(ids).size !== s.total) throw new Error('card leak ' + ids.length);
   for (const c of s.chars) {
     if (!['castle', 'dungeon', 'reach', 'grave'].includes(c.loc)) throw new Error('bad loc');
-    if ((c.loc === 'dungeon') !== (c.holder !== null)) throw new Error('holder mismatch ' + c.id);
-    if (c.holder === c.owner) throw new Error('own dungeon');
+    if (['dungeon', 'grave'].includes(c.loc) !== (c.holder !== null)) throw new Error('holder mismatch ' + c.id);
+    if (c.loc === 'dungeon' && c.holder === c.owner) throw new Error('own dungeon');
+    if (c.guard && c.loc !== 'castle') throw new Error('guard outside castle');
+    if ((c.armour || c.horse) && c.loc !== 'reach') throw new Error('reach card outside reach');
   }
-  s.players.forEach(p => { if (p.maxHand < 3 || p.maxHand > 7) throw new Error('hand size'); });
+  s.players.forEach(p => { if (!p.out && p.hand.length > MAX_HAND) throw new Error('hand too big ' + p.hand.length); });
 }

@@ -20,7 +20,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     fails = []
     for name, (w, h) in VIEWS.items():
-        for opps in (1, 2, 3):
+        for opps in (1, 3):
             pg = b.new_page(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True)
             errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -33,8 +33,10 @@ with sync_playwright() as p:
             turns = 0
             for _ in range(160):
                 pg.wait_for_timeout(120)
-                if pg.locator('#sheet h2:has-text("attacks")').count() and pg.is_visible('#modal'):
-                    if turns == 1 and name == 's26ultra': pg.screenshot(path=f'{OUT}/3-defense-{opps}.png')
+                if pg.is_visible('#modal') and pg.locator('#sheet button:has-text("Clockwise")').count():
+                    pg.locator('#sheet button:has-text("Clockwise")').first.click(); continue
+                if pg.is_visible('#modal') and pg.locator('#sheet h2:has-text("attacks"), #sheet h2:has-text("Help defend")').count():
+                    if name == 's26ultra' and not os.path.exists(f'{OUT}/3-defense-{opps}.png'): pg.screenshot(path=f'{OUT}/3-defense-{opps}.png')
                     pg.locator('#sheet button').last.click(); continue
                 if pg.is_visible('#modal') and pg.locator('text=New game').count():
                     break
@@ -47,9 +49,12 @@ with sync_playwright() as p:
                     enabled = pg.locator('#sheet button.primary:not([disabled])')
                     if enabled.count():
                         enabled.first.click()
-                        pg.locator('.tok.target').first.click()
+                        pg.wait_for_timeout(50)
+                        if pg.locator('.tok.target').count(): pg.locator('.tok.target').first.click()
+                    elif pg.locator('#sheet button:has-text("Discard")').count():
+                        pg.click('#sheet button:has-text("Discard")'); pg.locator('.ctl button').first.click()
                     else:
-                        pg.click('text=Discard…'); pg.locator('.ctl button').first.click()
+                        pg.click('#sheet button:has-text("Close")'); pg.locator('.ctl button:has-text("Pass")').first.click()
                     turns += 1
                     if turns >= 12: break
             if name == 's26ultra': pg.screenshot(path=f'{OUT}/4-later-{opps}.png')

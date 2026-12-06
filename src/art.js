@@ -13,15 +13,6 @@ export const SCENE_ART = {
     ${[0, 1, 2, 3, 4].map(i => `<path d="M${48 + i * 2.8} ${64 - i * 6.8}h8" stroke="${STONE}" stroke-width="1.6"/>`).join('')}
     <circle cx="64" cy="40" r="3" fill="${INK}"/><path d="M61 43h6l2 9h-10z" fill="${INK}"/>
     <path d="M0 70h100v-4H0z" fill="${STONE2}"/>`),
-  rack: wrap(`
-    <path d="M10 70V28a40 30 0 0 1 80 0v42z" fill="${STONE}"/>
-    <path d="M20 70V32a30 22 0 0 1 60 0v38z" fill="${INK}"/>
-    <rect x="30" y="44" width="40" height="5" fill="${STONE}"/>
-    <circle cx="30" cy="46.5" r="5" fill="none" stroke="${GOLD}" stroke-width="2"/>
-    <circle cx="70" cy="46.5" r="5" fill="none" stroke="${GOLD}" stroke-width="2"/>
-    <path d="M40 30v8M60 30v8" stroke="${STONE}" stroke-width="1.5" stroke-dasharray="2 1.5"/>
-    <path d="M38 38h4M58 38h4" stroke="${STONE}" stroke-width="2"/>
-    <circle cx="50" cy="60" r="4" fill="${BLOOD}"/>`, '#1a1720'),
   key: wrap(`
     <rect x="20" y="10" width="44" height="60" rx="2" fill="${STONE}"/>
     <rect x="24" y="14" width="36" height="56" fill="#4a3a2c"/>
@@ -41,17 +32,6 @@ export const SCENE_ART = {
     ${[8, 30, 52, 74].map((x, i) => `<path d="M${x} 24h18v16c0 8-9 14-9 14s-9-6-9-14z" fill="${i % 2 ? STONE : '#55505f'}" stroke="${INK}" stroke-width="1.2"/>
       <path d="M${x + 9} 27v22M${x + 3} 35h12" stroke="${GOLD}" stroke-width="1.4"/>`).join('')}
     ${[16, 38, 60, 82].map(x => `<path d="M${x} 24V6" stroke="${INK}" stroke-width="1.5"/><path d="M${x - 2} 9l2-6 2 6z" fill="${MOON}"/>`).join('')}`),
-  hunt: wrap(`
-    <circle cx="20" cy="14" r="6" fill="${MOON}" opacity=".85"/>
-    ${[[8, 70, 30], [26, 70, 40], [62, 70, 36], [84, 70, 44]].map(([x, y, h]) => `<path d="M${x} ${y - h}l-9 ${h}h18z" fill="${INK}"/>`).join('')}
-    <path d="M0 70h100v-6H0z" fill="#1c2a22"/>
-    <circle cx="46" cy="48" r="1.6" fill="${GOLD}"/><circle cx="51" cy="48" r="1.6" fill="${GOLD}"/>
-    <path d="M60 20l26 10" stroke="${MOON}" stroke-width="1.4"/><path d="M86 30l-4-4m4 4l-5 1" stroke="${MOON}" stroke-width="1.4"/>`, '#1b2230'),
-  guard: wrap(`
-    <path d="M0 70V58h100v12z" fill="${STONE2}"/>
-    <path d="M38 22l6-8 6 6 6-6 6 8v6H38z" fill="${GOLD}"/>
-    ${[18, 34, 66, 82].map(x => `<path d="M${x} 70V20" stroke="${STONE}" stroke-width="2"/><path d="M${x - 3} 22l3-10 3 10z" fill="${MOON}"/>
-      <circle cx="${x}" cy="44" r="5" fill="${INK}"/><path d="M${x - 7} 70V50h14v20z" fill="${INK}"/>`).join('')}`),
   blade: wrap(`
     <path d="M76 8a12 12 0 1 0 8 20 10 10 0 1 1-8-20z" fill="${MOON}"/>
     <path d="M28 70c0-22 6-36 16-36s16 14 16 36z" fill="${INK}"/>
@@ -59,6 +39,21 @@ export const SCENE_ART = {
     <path d="M40 34h8" stroke="${BLOOD}" stroke-width="1.5"/>
     <g transform="rotate(35 66 46)"><path d="M66 22l3 4v20h-6V26z" fill="${MOON}"/><rect x="61" y="46" width="10" height="2.5" fill="${GOLD}"/><rect x="64.5" y="48" width="3" height="8" fill="#5a3a2a"/></g>
     <circle cx="70" cy="64" r="2" fill="${BLOOD}"/>`, '#1e1a2a'),
+  horse: wrap(`
+    <circle cx="80" cy="14" r="8" fill="${GOLD}"/>
+    <path d="M0 70V58h100v12z" fill="#2b3424"/>
+    <path d="M22 52c4-12 18-16 34-14l10-12 6 2-2 8 8 8-4 4-8-4-4 8v14h-5V58l-14 2-4 12h-5l2-14c-6 0-12-2-14-6z" fill="${INK}"/>
+    <path d="M60 30c-6-4-10-2-12 2l6 4z" fill="${INK}"/>
+    <path d="M30 40c4-6 10-8 14-6" stroke="${INK}" stroke-width="3"/>
+    <path d="M10 66h30M60 66h28" stroke="${MOON}" stroke-width=".8" opacity=".5"/>`, '#2a3346'),
+  armour: wrap(`
+    <path d="M30 14h40l8 10-6 8v26c0 6-10 10-22 10S28 64 28 58V32l-6-8z" fill="#6f6a7a" stroke="${INK}" stroke-width="1.5"/>
+    <path d="M50 18v46M34 34h32M36 46h28" stroke="${INK}" stroke-width="1.2" opacity=".6"/>
+    <path d="M40 14c2 6 18 6 20 0" fill="${STONE2}"/>
+    <path d="M14 10l6 16M86 10l-6 16" stroke="${GOLD}" stroke-width="1.5"/>`),
+  unknown: wrap(`
+    <rect x="10" y="8" width="80" height="54" rx="6" fill="none" stroke="${STONE}" stroke-width="2" stroke-dasharray="4 3"/>
+    <text x="50" y="47" text-anchor="middle" font-size="34" font-family="Georgia, serif" fill="${STONE}">?</text>`),
 };
 
 // Portraits: flat bust + type-specific headwear. color = kingdom.
