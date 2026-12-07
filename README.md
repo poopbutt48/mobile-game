@@ -15,12 +15,32 @@ python3 -m http.server 8080      # or: npm start
 
 To test on your phone, use your PC's LAN IP on the same Wi-Fi network (for example `http://192.168.1.20:8080`). In the browser menu, choose **Add to Home screen** to run it full-screen.
 
-### Tests
+### Tests and the autonomous sim loop
 
 ```bash
-npm test                          # 1,800 AI-vs-AI games: termination, invariants, every rule path used
-python3 tests/ui_check.py         # needs the server running + Playwright; phone-viewport checks
+npm test               # 17 rule unit tests + 600-game smoke sim
+npm run loop           # autonomous loop: tests → 1,200-game sim → strategy tournament → fix → re-run; writes SIM_REPORT.md
+npm run loop:watch     # same, re-run automatically on every change in src/, tests/, sim/
+node sim/loop.js --repro 3,5,1,SEED   # replay one game (players,chars,specials 1/0,seed)
+python3 tests/ui_check.py              # phone-viewport check (needs the server + Playwright); the loop runs it when available
 ```
+
+What each pass of the loop checks:
+- **Rules:** the unit tests.
+- **The sim:** crashes, rule-invariant breaks, stuck turns and unwinnable games.
+- **Balance:** games too short or too long, seat or first-player bias, rule paths that never happen, a weak AI, and one strategy dominating. A 2-player tournament covers the last two: baseline vs aggressive, defensive, turtle and random.
+
+What it does with what it finds:
+- **AI problems:** fixes them itself by tuning `src/ai-params.js` (rules untouched), then re-runs to verify.
+- **Code bugs:** calls Claude Code (`claude -p`) to fix them if it's installed and signed in, otherwise stops with `NEEDS_FIX`.
+- **Rule or threshold problems:** stops with `NEEDS_DECISION` and never changes a rule.
+
+Exit codes: 0 `CLEAN`, 2 `NEEDS_FIX`, 3 `NEEDS_DECISION`, 4 `MAX_ITERATIONS`. Thresholds and game counts are in `sim/config.json`, and every run is appended to `sim/history.jsonl`.
+
+It runs automatically in three places:
+- **In Claude Code:** a Stop hook (`.claude/settings.json`) runs the loop whenever a turn changed code. On code bugs it sends Claude Code back to fix them, up to 5 rounds.
+- **`npm run loop:watch`:** on any file change.
+- **GitHub Actions:** `.github/workflows/sim-loop.yml` on every push or PR.
 
 ## How to play (short)
 

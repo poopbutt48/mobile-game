@@ -1,0 +1,17 @@
+{
+  "seedBase": 20261207,
+  "gamesPerConfig": 100,
+  "configs": { "players": [2, 3, 4], "chars": [3, 5], "specials": [true, false] },
+  "tournament": { "games": 400, "players": 2, "chars": 5, "specials": true },
+  "thresholds": {
+    "minTurnsPerPlayerP10": 4,
+    "maxTurnsPerPlayerP90": 80,
+    "seatBias": 0.10,
+    "firstPlayerBias": 0.15,
+    "beatsBaseline": 0.58,
+    "dominates": 0.65,
+    "baselineVsRandomMin": 0.75
+  },
+  "tune": { "candidates": 12, "games": 400, "accept": 0.55, "balanceAttempts": 2 },
+  "maxIterations": 6
+}

@@ -1,0 +1,29 @@
+# Runs the autonomous sim loop on every push / PR that touches code.
+# CI has no fixer agent, so code bugs fail the check; AI tuning still runs and shows up in the report.
+name: sim-loop
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'sim/**', 'package.json']
+  pull_request:
+  workflow_dispatch:
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Autonomous sim loop (tests + 1,200-game sim + tournament)
+        run: node sim/loop.js --no-agent --no-ui
+      - name: Report
+        if: always()
+        run: cat SIM_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SIM_REPORT
+          path: |
+            SIM_REPORT.md
+            src/ai-params.js
